@@ -133,3 +133,38 @@ def test_temporal_features_reuse_known_bpm(monkeypatch):
     )
     assert feats["bpm"].raw_value == 81.1
     assert "tempo_stability" in feats
+
+
+# ── VRAM-Modus: Tracker freigeben ───────────────────────────────────────────
+
+def test_reset_releases_tracker_but_keeps_unavailable(monkeypatch):
+    monkeypatch.setattr(tempo, "_tracker", object())
+    monkeypatch.setattr(tempo, "_tracker_unavailable", True)
+    tempo.reset_beat_tracker()
+    assert tempo._tracker is None
+    assert tempo._tracker_unavailable is True
+
+
+def _pipeline_stub(vram_mode):
+    from spotilyzer.core.pipeline import AnalysisPipeline
+
+    p = AnalysisPipeline.__new__(AnalysisPipeline)
+    p.vram_mode = vram_mode
+    p._notify = lambda msg: None
+    p._model_info = None
+    p._model_id = None
+    p.embedder = type("E", (), {"process_file_chunks": lambda self, f: np.zeros((1, 4))})()
+    p.predictor = type("P", (), {"predict_chunks": lambda self, e: ({"hit": 1.0}, "hit", 1.0)})()
+    return p
+
+
+@pytest.mark.parametrize("mode, expected", [("sequential", 1), ("parallel", 0)])
+def test_pipeline_releases_tracker_only_in_sequential(monkeypatch, tmp_path, mode, expected):
+    from spotilyzer.core import pipeline as pl
+
+    calls = []
+    monkeypatch.setattr(pl, "extract_audio_info", lambda f: None)
+    monkeypatch.setattr(pl, "reset_beat_tracker", lambda: calls.append(1))
+    result = _pipeline_stub(mode).analyze(tmp_path / "x.mp3")
+    assert result.error is None
+    assert len(calls) == expected

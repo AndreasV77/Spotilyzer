@@ -244,11 +244,16 @@ def _get_tracker():
 
 
 def reset_beat_tracker() -> None:
-    """Verwirft den gecachten Tracker (für Tests / Gerätewechsel)."""
-    global _tracker, _tracker_unavailable
+    """
+    Gibt den gecachten Tracker frei (VRAM-Modus "sequential", Tests).
+
+    Der nächste Aufruf lädt ihn neu. Ein bereits festgestelltes "nicht
+    verfügbar" bleibt bestehen, damit fehlendes beat-this nicht pro Track
+    einen neuen Ladeversuch samt Warnung auslöst.
+    """
+    global _tracker
     with _tracker_lock:
         _tracker = None
-        _tracker_unavailable = False
 
 
 def beat_this_tempo(

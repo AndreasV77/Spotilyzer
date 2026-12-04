@@ -11,11 +11,13 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import numpy as np
+import torch
 
 from spotilyzer.core.embedder import MERTEmbedder
 from spotilyzer.core.predictor import SpotilyzerPredictor
 from spotilyzer.core.audio_info import extract_audio_info, extract_waveform_display
 from spotilyzer.core.clap_analyzer import CLAPAnalyzer
+from spotilyzer.core.tempo import reset_beat_tracker
 from spotilyzer.data.models import AnalysisResult, ModelInfo
 
 
@@ -209,6 +211,12 @@ class AnalysisPipeline:
             if include_audio_info:
                 notify(f"Technische Daten: {filepath.name}...")
                 audio_info = extract_audio_info(filepath)
+                if self.vram_mode == "sequential":
+                    # Beat This! analog zu MERT/CLAP aus dem VRAM nehmen
+                    # (6-GB-Karten); bei "parallel" bleibt er geladen.
+                    reset_beat_tracker()
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
 
             # 4. Waveform (optional)
             waveform = None
