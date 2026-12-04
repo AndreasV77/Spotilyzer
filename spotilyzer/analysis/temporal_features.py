@@ -2,7 +2,7 @@
 Zeitbasierte Features (Tier 2A).
 
 Features:
-    bpm                  — Tempo in BPM (librosa Dynamic-Programming Beat Tracker)
+    bpm                  — Tempo in BPM (spotilyzer.core.tempo: Beat This!, librosa-Fallback)
     tempo_stability      — Tempo-Konsistenz 0=variabel, 1=metronom-stabil
     onset_rate           — Transientenanzahl pro Sekunde
     onset_strength_mean  — Mittlere Onset-Stärke (relativer Wert)
@@ -15,10 +15,12 @@ from __future__ import annotations
 import numpy as np
 import librosa
 
+from spotilyzer.core.tempo import HOP_LENGTH as _TEMPO_HOP, estimate_tempo
+
 from .normalization import NormalizedFeature, normalize_feature
 
 # Hop-Length für Onset-Analyse (librosa-Standard)
-_HOP_LENGTH = 512
+_HOP_LENGTH = _TEMPO_HOP  # muss zur Onset-Envelope in core.tempo passen
 
 
 def extract_temporal_features(
@@ -40,7 +42,7 @@ def extract_temporal_features(
     onset_env = librosa.onset.onset_strength(y=audio, sr=sr, hop_length=_HOP_LENGTH)
 
     # ── BPM + Tempo-Stabilität ────────────────────────────────────────────────
-    bpm, tempo_stability = _estimate_bpm_and_stability(onset_env, sr)
+    bpm, tempo_stability = _estimate_bpm_and_stability(audio, onset_env, sr)
     if bpm is not None:
         results["bpm"] = NormalizedFeature(
             name="bpm", raw_value=round(bpm, 1), unit="BPM",
@@ -92,10 +94,11 @@ def extract_temporal_features(
 
 
 def _estimate_bpm_and_stability(
-    onset_env: np.ndarray, sr: int
+    audio: np.ndarray, onset_env: np.ndarray, sr: int
 ) -> tuple[float | None, float]:
     """
-    Schätzt globales BPM und Tempo-Stabilität aus der Onset-Envelope.
+    Schätzt globales BPM (via spotilyzer.core.tempo) und Tempo-Stabilität
+    aus der Onset-Envelope.
 
     Tempo-Stabilität:
         Variationskoeffizient lokaler Tempo-Schätzungen (4-Sekunden-Fenster).
@@ -105,31 +108,8 @@ def _estimate_bpm_and_stability(
     Returns:
         (bpm, stability)
     """
-    # ── Globales Tempo ────────────────────────────────────────────────────────
-    tempo_dp, _ = librosa.beat.beat_track(
-        onset_envelope=onset_env, sr=sr, hop_length=_HOP_LENGTH
-    )
-    tempo_dp = float(np.atleast_1d(tempo_dp)[0])
-
-    tempo_global = librosa.feature.tempo(
-        onset_envelope=onset_env, sr=sr, hop_length=_HOP_LENGTH
-    )
-    tempo_global = float(np.atleast_1d(tempo_global)[0])
-
-    # Oktavkorrektur: bevorzuge 70–180 BPM
-    def _correct(t: float) -> float:
-        if t > 180 and 70 <= t / 2 <= 180:
-            return t / 2
-        if t < 70 and 70 <= t * 2 <= 180:
-            return t * 2
-        return t
-
-    tempo_dp = _correct(tempo_dp)
-    tempo_global = _correct(tempo_global)
-    bpm = (tempo_dp + tempo_global) / 2 if abs(tempo_dp - tempo_global) < 5 else tempo_dp
-
-    if not (40 <= bpm <= 240):
-        bpm = None
+    # ── Globales Tempo (spotilyzer.core.tempo) ───────────────────────────────
+    bpm = estimate_tempo(audio, sr, onset_env=onset_env).bpm
 
     # ── Tempo-Stabilität ──────────────────────────────────────────────────────
     # 4-Sekunden-Fenster, 50% Überlappung

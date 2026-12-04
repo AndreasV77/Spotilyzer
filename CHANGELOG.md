@@ -7,6 +7,9 @@ History before the first entry below lives in `git log`.
 
 ---
 
+## 2026-12-04
+- spotilyzer/core/tempo.py (new), core/audio_info.py, analysis/temporal_features.py, pyproject.toml, tests/test_tempo.py — BPM estimation consolidated into `core/tempo.py`; Beat This! (`final0`, dbn=False) is now the primary source, librosa logic kept unchanged as second voice/fallback (`TempoResult`: bpm, bpm_source, librosa_bpm, agreement, bpm_alt, beats_per_bar). Fixes 2x octave errors on dense hi-hat material; bpm_probe set 4/9 → 8/9. New optional extra `tempo` (`beat-this`).
+
 ## 2026-07-13
 - CLAUDE.md — SP-012: "Practical use" Mid Recall corrected 34.7% → 36.0% (retired `_20260529` value replaced with the active `_20260713` report figure).
 - CLAUDE.md — SP-013: "⚠ Known code gap" paragraph replaced with "Report resolution" describing the implemented date-tag match + glob fallback in `pipeline.py` (`_find_report_path()`); "Model file format" cross-reference updated. The gap was fixed 2026-05-30 (SP-011); the doc still described it as open.

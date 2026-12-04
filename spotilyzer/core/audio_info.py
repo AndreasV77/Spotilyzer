@@ -17,6 +17,7 @@ import torch
 import torchaudio
 
 from spotilyzer.core._audio_loader import load_audio_file
+from spotilyzer.core.tempo import TEMPO_SR, estimate_tempo
 from spotilyzer.data.models import AudioInfo
 
 
@@ -72,7 +73,7 @@ def extract_audio_info(filepath: Path) -> AudioInfo:
         else:
             waveform_mono = waveform
 
-        # BPM-Schätzung (librosa Dynamic Programming)
+        # BPM-Schätzung (Beat This!, librosa als zweite Stimme/Fallback)
         bpm = _estimate_bpm(waveform_mono.squeeze(0), sr)
 
         # LUFS (EBU R128 via pyloudnorm)
@@ -111,59 +112,14 @@ def extract_audio_info(filepath: Path) -> AudioInfo:
 
 
 def _estimate_bpm(waveform: torch.Tensor, sample_rate: int) -> Optional[float]:
-    """
-    Schätzt BPM via librosa Beat-Tracking (Dynamic Programming).
-
-    Algorithmus:
-    1. Audio auf 22050 Hz resamplen (librosa-Standard)
-    2. Onset-Envelope berechnen
-    3. Dynamisches Programmier-Beat-Tracking (librosa.beat.beat_track)
-    4. Globale Tempo-Schätzung via Tempo-Periodogramm (librosa.feature.tempo)
-    5. Oktavfehler-Korrektur: präferiert 70-180 BPM
-    """
+    """Resampled auf 22050 Hz und delegiert an spotilyzer.core.tempo."""
     try:
         import librosa
 
         audio = waveform.numpy().astype(np.float32)
-
-        # Auf 22050 Hz resamplen (librosa-Standard, schnellere Verarbeitung)
-        target_sr = 22050
-        if sample_rate != target_sr:
-            audio = librosa.resample(audio, orig_sr=sample_rate, target_sr=target_sr)
-
-        # Onset-Envelope einmal berechnen — für beide Methoden wiederverwendet
-        onset_env = librosa.onset.onset_strength(y=audio, sr=target_sr)
-
-        # Methode 1: Dynamic Programming Beat Tracker
-        tempo_dp, _ = librosa.beat.beat_track(onset_envelope=onset_env, sr=target_sr)
-        tempo_dp = float(np.atleast_1d(tempo_dp)[0])
-
-        # Methode 2: Globale Tempo-Schätzung via Periodogramm
-        tempo_global = librosa.feature.tempo(onset_envelope=onset_env, sr=target_sr)
-        tempo_global = float(np.atleast_1d(tempo_global)[0])
-
-        # Oktavfehler-Korrektur: präferiere 70-180 BPM
-        def _correct_octave(t: float) -> float:
-            if t > 180 and 70 <= t / 2 <= 180:
-                return t / 2
-            if t < 70 and 70 <= t * 2 <= 180:
-                return t * 2
-            return t
-
-        tempo_dp = _correct_octave(tempo_dp)
-        tempo_global = _correct_octave(tempo_global)
-
-        # Konsens: wenn beide Methoden nah beieinander liegen → Mittelwert
-        # Sonst: Dynamic Programming bevorzugen (stabiler bei variabler Rhythmik)
-        if abs(tempo_dp - tempo_global) < 5.0:
-            bpm = (tempo_dp + tempo_global) / 2
-        else:
-            bpm = tempo_dp
-
-        if 40 <= bpm <= 240:
-            return round(bpm, 1)
-
-        return None
+        if sample_rate != TEMPO_SR:
+            audio = librosa.resample(audio, orig_sr=sample_rate, target_sr=TEMPO_SR)
+        return estimate_tempo(audio, TEMPO_SR).bpm
     except Exception:
         return None
 

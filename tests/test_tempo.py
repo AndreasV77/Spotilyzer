@@ -1,0 +1,119 @@
+"""Tests für spotilyzer.core.tempo (reine Logik, ohne Modell-Download)."""
+
+import numpy as np
+import pytest
+
+from spotilyzer.core import tempo
+from spotilyzer.core.tempo import beat_stats, classify_agreement, combine
+
+
+# ── classify_agreement ───────────────────────────────────────────────────────
+
+@pytest.mark.parametrize(
+    "bt, lib, expected",
+    [
+        (81.1, 81.1, "agree"),
+        (100.0, 104.0, "agree"),        # Verhältnis 0.9615 → innerhalb 4 %
+        (100.0, 95.0, "disagree"),      # Verhältnis 1.0526 → außerhalb
+        (81.1, 161.5, "octave"),        # Barbie-Fall: librosa 2x
+        (160.0, 80.0, "octave"),
+        (81.1, 170.0, "disagree"),      # 0.477 → außerhalb ±4 % um 0.5
+        (125.0, 160.0, "disagree"),
+        (90.0, None, "single"),
+        (None, 90.0, "single"),
+        (None, None, None),
+    ],
+)
+def test_classify_agreement(bt, lib, expected):
+    assert classify_agreement(bt, lib) == expected
+
+
+# ── combine ─────────────────────────────────────────────────────────────────
+
+def test_combine_beat_this_primary_agree_has_no_alt():
+    r = combine(136.4, 136.0, 4.0)
+    assert (r.bpm, r.bpm_source, r.agreement) == (136.4, "beat_this", "agree")
+    assert r.librosa_bpm == 136.0
+    assert r.bpm_alt is None
+    assert r.beats_per_bar == 4.0
+
+
+def test_combine_octave_exposes_librosa_as_alt():
+    r = combine(81.1, 161.5, 4.0)
+    assert r.bpm == 81.1
+    assert r.agreement == "octave"
+    assert r.bpm_alt == 161.5
+
+
+def test_combine_fallback_to_librosa():
+    r = combine(None, 123.0, None)
+    assert (r.bpm, r.bpm_source, r.agreement) == (123.0, "librosa", "single")
+    assert r.bpm_alt is None          # kein Duplikat von bpm
+    assert r.beats_per_bar is None
+
+
+def test_combine_nothing():
+    r = combine(None, None)
+    assert r.bpm is None and r.bpm_source is None and r.agreement is None
+
+
+# ── beat_stats ──────────────────────────────────────────────────────────────
+
+def test_beat_stats_regular_4_4():
+    beats = np.arange(0, 32) * 0.5          # 120 BPM
+    downbeats = beats[::4]
+    bpm, bpb = beat_stats(beats, downbeats)
+    assert bpm == 120.0
+    assert bpb == 4.0
+
+
+def test_beat_stats_3_4():
+    beats = np.arange(0, 30) * 0.6          # 100 BPM
+    downbeats = beats[::3]
+    assert beat_stats(beats, downbeats) == (100.0, 3.0)
+
+
+def test_beat_stats_too_few_events():
+    assert beat_stats(np.array([0.0, 0.5, 1.0]), np.array([0.0])) == (None, None)
+
+
+def test_beat_stats_implausible_tempo_rejected():
+    beats = np.arange(0, 20) * 0.1          # 600 BPM
+    bpm, _ = beat_stats(beats, np.array([]))
+    assert bpm is None
+
+
+# ── estimate_tempo: Fallback ohne Beat This! ────────────────────────────────
+
+def _click_track(bpm: float, seconds: float = 20.0, sr: int = tempo.TEMPO_SR):
+    y = np.zeros(int(seconds * sr), dtype=np.float32)
+    click = np.hanning(256).astype(np.float32)
+    for t in np.arange(0, seconds, 60.0 / bpm):
+        i = int(t * sr)
+        y[i:i + 256] += click[: len(y) - i]
+    return y
+
+
+def test_estimate_tempo_librosa_only():
+    r = tempo.estimate_tempo(_click_track(120.0), use_beat_this=False)
+    assert r.bpm_source == "librosa"
+    assert r.bpm == pytest.approx(120.0, abs=3.0)
+    assert r.agreement == "single"
+
+
+def test_estimate_tempo_falls_back_when_tracker_unavailable(monkeypatch):
+    monkeypatch.setattr(tempo, "_get_tracker", lambda: None)
+    r = tempo.estimate_tempo(_click_track(100.0))
+    assert r.bpm_source == "librosa"
+    assert r.bpm == pytest.approx(100.0, abs=3.0)
+
+
+def test_estimate_tempo_uses_tracker(monkeypatch):
+    beats = np.arange(0, 40) * (60.0 / 82.0)
+    monkeypatch.setattr(tempo, "_get_tracker", lambda: (lambda y, sr: (beats, beats[::4])))
+    r = tempo.estimate_tempo(_click_track(164.0))
+    assert r.bpm_source == "beat_this"
+    assert r.bpm == 82.0
+    assert r.beats_per_bar == 4.0
+    assert r.agreement == "octave"
+    assert r.bpm_alt == r.librosa_bpm
