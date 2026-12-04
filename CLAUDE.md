@@ -296,7 +296,7 @@ Trained on **24,170 validated samples** (Deezer scouting + Spotify Top 200 Chart
 
 **CLAP genre accuracy on niche genres:** `laion/clap-htsat-fused` is general-purpose, not music-specialized — it does not reliably distinguish metal subgenres (gothic, doom, black, death), and shows an unexplained bias toward "hip-hop" scoring high regardless of genre. Adding specific subgenre tags to `DEFAULT_TAG_SETS` helps marginally. Recovering the music-specialized model via the original `.pt` checkpoint + `laion_clap` package is planned (see handoff doc, Stage 2) but not yet implemented.
 
-**BPM metric-level ambiguity:** librosa's DP beat tracker detects the Quarter-Note pulse. In genres with strong Half-Time feel (e.g., AI-generated metal/electronic), the detected BPM may be the "groove pulse" rather than the "felt" tempo. Example: 4 AI-generated tracks measured at 92–117 BPM felt like 140–150 BPM. Root cause unclear without knowing the DAW project BPM. No automatic correction — genre-specific heuristic would be required.
+**BPM metric-level ambiguity (largely fixed 2026-12-04):** the old librosa path (DP beat tracker + periodogram, octave fold 70–180) returned exactly 2x on dense hi-hat material (Southern Rap: ~160 instead of ~80 BPM); the fold cannot catch this because 140–162 lies inside 70–180. BPM now comes from `spotilyzer/core/tempo.py` (single place for BPM, used by `AudioInfo.bpm` and `temporal["bpm"]`): Beat This! (CPJKU, ISMIR 2024, MIT; checkpoint `final0`, `dbn=False`, optional extra `tempo`) is primary, the unchanged librosa logic is always computed as second opinion and is the fallback when `beat-this` is missing. `AudioInfo` carries `bpm_source`, `bpm_alt` (librosa value when the two disagree), `tempo_agreement` (`agree`/`octave`/`disagree`/`single`, ±4 %) and `beats_per_bar`; the CLI shows `(alt X, octave)`. Against REAPER-tapped references: Beat This! 8/9, librosa 4/9, no regression on the 4 correct tracks. Remaining miss: OX1 (142.9 vs tapped 70; also hard for humans). Do not re-propose envelope variants, harmonic sum, or bass/backbeat autocorrelation as octave decider — tested and rejected. Cost (RTX 2080 Super loaner): ~0.4–0.9 s Beat This! inference per track, peak VRAM ~210–430 MB (scales with track length), tracker reload ~0.6 s per track in `vram_mode="sequential"` (released after the tempo step).
 
 ## Export Formats
 
@@ -432,7 +432,7 @@ Planned: Upgrade to 16+ GB
 | Metric | Issue | Fix |
 |--------|-------|-----|
 | ~~**LUFS**~~ | ~~RMS approximation, not EBU R128~~ | ✅ `pyloudnorm` integrated (EBU R128 K-weighting) |
-| ~~**BPM**~~ | ~~Tempo doubling/halving~~ | ✅ librosa DP beat tracker + octave correction (Session 9) |
+| ~~**BPM**~~ | ~~Tempo doubling/halving~~ | ✅ librosa DP beat tracker + octave correction (Session 9); Beat This! primary since 2026-12-04 |
 | ~~**Energy**~~ | ~~Arbitrary scaling, unclear definition~~ | ✅ Spectral Centroid, Flatness, Onset Rate (Session 9) |
 | ~~**True Peak**~~ | ~~Sample maximum does not detect inter-sample clipping~~ | ✅ 4× oversampling EBU R128 via scipy (Session 10) |
-| **BPM metric level** | Beat tracker hits quarter-note pulse, not always the perceived level (half-time/double-time feel) | Open — requires genre-specific heuristic |
+| ~~**BPM metric level**~~ | ~~Beat tracker hits quarter-note pulse, not always the perceived level (half-time/double-time feel)~~ | ✅ Beat This! primary, librosa as `bpm_alt` (2026-12-04); 8/9 tapped references, OX1 still off |
