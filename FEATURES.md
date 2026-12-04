@@ -16,7 +16,7 @@ Legend: ✅ implemented · 🔶 in progress / blocked · ⚪ planned
 | Area | Feature | Status | Technology |
 |---|---|---|---|
 | **Basic metadata** | Duration, sample rate, channels, bitrate, format, file size | ✅ | torchaudio, pathlib |
-| **Audio metrics** | BPM (beat tracker + octave correction) | ✅ | librosa DP beat tracker |
+| **Audio metrics** | BPM (trained beat/downbeat tracker; librosa as second opinion and fallback) | ✅ | Beat This! (CPJKU), librosa DP beat tracker |
 | | LUFS (integrated, EBU R128) | ✅ | pyloudnorm |
 | | LRA (loudness range) | ✅ | pyloudnorm |
 | | True peak (inter-sample) | ✅ | scipy 4× oversampling |
@@ -55,7 +55,7 @@ Standard audio properties: duration, sample rate, channel count, bitrate, format
 
 ### Audio metrics (EBU R128 + librosa)
 
-- **BPM** via librosa dynamic-programming beat tracker with downstream octave correction (halving/doubling heuristic)
+- **BPM** via Beat This! (CPJKU, ISMIR 2024), a trained beat/downbeat tracker; the previous librosa estimate (DP beat tracker + octave correction) is always computed as a second opinion and used as fallback when Beat This! is not installed. If the two disagree, the librosa value is kept as alternative BPM with the relation (`octave` / `disagree`); beats per bar come from the detected downbeats
 - **LUFS** integrated per EBU R128 (K-weighting, 400 ms block gating) via `pyloudnorm`
 - **Loudness range (LRA)** and **true peak** also EBU R128 compliant; true peak with 4× oversampling, detects inter-sample clipping
 - **Key detection** combines `chroma_cqt` and `chroma_cens` with Krumhansl-Schmuckler profiles
