@@ -87,6 +87,16 @@ def _plr(lufs: float | None, true_peak: float | None) -> float | None:
     return None
 
 
+_BPM_ALT_W = len("(alt 240.0, disagree)")
+
+
+def _bpm_alt_suffix(ai) -> str:
+    """'(alt 161.5, octave)' wenn Beat This! und librosa nicht übereinstimmen, sonst ''."""
+    if ai.bpm_alt is None or ai.tempo_agreement in (None, "agree"):
+        return ""
+    return f"(alt {ai.bpm_alt:.1f}, {ai.tempo_agreement})"
+
+
 def print_threesome(tracks: list[Path], quiet: bool = False) -> None:
     """
     Batch-Ausgabe der heiligen Dreifaltigkeit: BPM | LUFS | PLR + Dynamic Range.
@@ -97,7 +107,7 @@ def print_threesome(tracks: list[Path], quiet: bool = False) -> None:
     # Spaltenbreiten
     name_w = min(50, max((len(t.name) for t in tracks), default=20))
     header = (
-        f"{'Track':<{name_w}}  {'BPM':>7}  {'LUFS':>7}  {'TruePeak':>9}  "
+        f"{'Track':<{name_w}}  {'BPM':>7} {'':<{_BPM_ALT_W}}  {'LUFS':>7}  {'TruePeak':>9}  "
         f"{'PLR':>6}  {'Key':<10}  {'Duration':>8}"
     )
     sep = "-" * len(header)
@@ -125,6 +135,7 @@ def print_threesome(tracks: list[Path], quiet: bool = False) -> None:
             continue
 
         bpm_s    = f"{ai.bpm:>7.1f}"      if ai.bpm            else f"{'–':>7}"
+        bpm_s   += f" {_bpm_alt_suffix(ai):<{_BPM_ALT_W}}"
         lufs_s   = f"{ai.lufs:>7.1f}"     if ai.lufs           else f"{'–':>7}"
         peak_s   = f"{ai.true_peak_dbfs:>9.1f}" if ai.true_peak_dbfs is not None else f"{'–':>9}"
         plr      = _plr(ai.lufs, ai.true_peak_dbfs)
@@ -286,7 +297,8 @@ def print_result(result: AnalysisResult, style: str = "default",
         print(_box_line(f"  Dauer:       {ai.duration_formatted}"))
         print(_box_line(f"  Format:      {ai.format.upper()} | {ai.sample_rate} Hz | {ai.channels_label}"))
         if ai.bpm:
-            print(_box_line(f"  Tempo:       {ai.bpm:.1f} BPM"))
+            alt = _bpm_alt_suffix(ai)
+            print(_box_line(f"  Tempo:       {ai.bpm:.1f} BPM" + (f" {alt}" if alt else "")))
         if ai.lufs:
             print(_box_line(f"  Lautheit:    {ai.lufs:.1f} LUFS"))
         if ai.key:

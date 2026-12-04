@@ -168,3 +168,22 @@ def test_pipeline_releases_tracker_only_in_sequential(monkeypatch, tmp_path, mod
     result = _pipeline_stub(mode).analyze(tmp_path / "x.mp3")
     assert result.error is None
     assert len(calls) == expected
+
+
+# ── CLI-Anzeige ─────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize(
+    "kwargs, expected",
+    [
+        (dict(bpm=81.1, bpm_alt=161.5, tempo_agreement="octave"), "(alt 161.5, octave)"),
+        (dict(bpm=125.0, bpm_alt=98.0, tempo_agreement="disagree"), "(alt 98.0, disagree)"),
+        (dict(bpm=136.4, tempo_agreement="agree"), ""),
+        (dict(bpm=123.0, bpm_source="librosa", tempo_agreement="single"), ""),
+        (dict(bpm=152.0), ""),                       # alter Save ohne Tempo-Felder
+    ],
+)
+def test_cli_bpm_alt_suffix(kwargs, expected):
+    from spotilyzer.cli.analyze import _bpm_alt_suffix
+    from spotilyzer.data.models import AudioInfo
+
+    assert _bpm_alt_suffix(AudioInfo(**kwargs)) == expected
