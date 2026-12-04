@@ -67,7 +67,7 @@ class AudioInfo:
     file_size_bytes: int = 0
 
     # Berechnete Metriken
-    bpm: Optional[float] = None                  # Geschätztes Tempo (librosa beat_track)
+    bpm: Optional[float] = None                  # Geschätztes Tempo (core.tempo: Beat This!, librosa-Fallback)
     lufs: Optional[float] = None                 # Integrated Loudness (EBU R128)
     key: Optional[str] = None                    # Geschätzte Tonart (z.B. "C major", "A minor")
     spectral_centroid: Optional[float] = None    # Spektraler Schwerpunkt in Hz (hell ↑ / dunkel ↓)
@@ -75,6 +75,12 @@ class AudioInfo:
     onset_rate: Optional[float] = None           # Rhythmische Dichte in Onsets/Sekunde
     true_peak_dbfs: Optional[float] = None       # True Peak in dBFS (Sample-Maximum)
     energy: Optional[float] = None               # DEPRECATED – nur für alte Saves (RMS-basiert)
+
+    # Tempo-Details (core.tempo.TempoResult); alte Saves ohne diese Felder → None
+    bpm_source: Optional[str] = None             # "beat_this" | "librosa"
+    bpm_alt: Optional[float] = None              # librosa-BPM, wenn abweichend von Beat This!
+    tempo_agreement: Optional[str] = None        # "agree" | "octave" | "disagree" | "single"
+    beats_per_bar: Optional[float] = None        # Median Beats pro Takt (Beat This!)
 
     @property
     def duration_formatted(self) -> str:
@@ -126,6 +132,14 @@ class AudioInfo:
             d["onset_rate"] = round(self.onset_rate, 2)
         if self.true_peak_dbfs is not None:
             d["true_peak_dbfs"] = round(self.true_peak_dbfs, 1)
+        if self.bpm_source is not None:
+            d["bpm_source"] = self.bpm_source
+        if self.bpm_alt is not None:
+            d["bpm_alt"] = round(self.bpm_alt, 1)
+        if self.tempo_agreement is not None:
+            d["tempo_agreement"] = self.tempo_agreement
+        if self.beats_per_bar is not None:
+            d["beats_per_bar"] = self.beats_per_bar
         return d
 
 
@@ -236,6 +250,10 @@ class AnalysisResult:
                 onset_rate=ai.get("onset_rate"),
                 true_peak_dbfs=ai.get("true_peak_dbfs"),
                 energy=ai.get("energy"),  # DEPRECATED: alte Saves
+                bpm_source=ai.get("bpm_source"),
+                bpm_alt=ai.get("bpm_alt"),
+                tempo_agreement=ai.get("tempo_agreement"),
+                beats_per_bar=ai.get("beats_per_bar"),
             )
 
         # Model-Info deserialisieren (v2.1+)

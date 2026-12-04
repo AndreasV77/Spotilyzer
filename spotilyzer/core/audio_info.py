@@ -17,7 +17,7 @@ import torch
 import torchaudio
 
 from spotilyzer.core._audio_loader import load_audio_file
-from spotilyzer.core.tempo import TEMPO_SR, estimate_tempo
+from spotilyzer.core.tempo import TEMPO_SR, TempoResult, estimate_tempo
 from spotilyzer.data.models import AudioInfo
 
 
@@ -56,7 +56,7 @@ def extract_audio_info(filepath: Path) -> AudioInfo:
     audio_format = path.suffix.lstrip(".").lower()
 
     # Audio laden für berechnete Metriken
-    bpm = None
+    tempo: Optional[TempoResult] = None
     lufs = None
     true_peak_dbfs = None
     key = None
@@ -74,7 +74,7 @@ def extract_audio_info(filepath: Path) -> AudioInfo:
             waveform_mono = waveform
 
         # BPM-Schätzung (Beat This!, librosa als zweite Stimme/Fallback)
-        bpm = _estimate_bpm(waveform_mono.squeeze(0), sr)
+        tempo = _estimate_tempo(waveform_mono.squeeze(0), sr)
 
         # LUFS (EBU R128 via pyloudnorm)
         lufs = _estimate_lufs(waveform, sr)
@@ -101,7 +101,11 @@ def extract_audio_info(filepath: Path) -> AudioInfo:
         bitrate=bitrate,
         format=audio_format,
         file_size_bytes=file_size_bytes,
-        bpm=bpm,
+        bpm=tempo.bpm if tempo else None,
+        bpm_source=tempo.bpm_source if tempo else None,
+        bpm_alt=tempo.bpm_alt if tempo else None,
+        tempo_agreement=tempo.agreement if tempo else None,
+        beats_per_bar=tempo.beats_per_bar if tempo else None,
         lufs=lufs,
         true_peak_dbfs=true_peak_dbfs,
         key=key,
@@ -111,7 +115,7 @@ def extract_audio_info(filepath: Path) -> AudioInfo:
     )
 
 
-def _estimate_bpm(waveform: torch.Tensor, sample_rate: int) -> Optional[float]:
+def _estimate_tempo(waveform: torch.Tensor, sample_rate: int) -> Optional[TempoResult]:
     """Resampled auf 22050 Hz und delegiert an spotilyzer.core.tempo."""
     try:
         import librosa
@@ -119,7 +123,7 @@ def _estimate_bpm(waveform: torch.Tensor, sample_rate: int) -> Optional[float]:
         audio = waveform.numpy().astype(np.float32)
         if sample_rate != TEMPO_SR:
             audio = librosa.resample(audio, orig_sr=sample_rate, target_sr=TEMPO_SR)
-        return estimate_tempo(audio, TEMPO_SR).bpm
+        return estimate_tempo(audio, TEMPO_SR)
     except Exception:
         return None
 
