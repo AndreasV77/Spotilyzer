@@ -467,25 +467,24 @@ def main() -> None:
 
     progress = None if args.quiet else lambda msg: print(f"  {msg}")
 
-    # \u2500\u2500 Spektral-Analyse (Phase 1+2) ──────────────────────────────────────────
-    spectral: SpectralAnalysisResult | None = None
-    if args.full_analysis:
+    def _run_spectral(known_bpm: float | None = None) -> SpectralAnalysisResult | None:
         if not args.quiet:
             print(f"\n  Spektral-Analyse: {track_path.name}")
         try:
-            spectral = FeatureExtractor().extract(track_path)
+            return FeatureExtractor().extract(track_path, known_bpm=known_bpm)
         except Exception as e:
             print(f"Warnung: Spektral-Analyse fehlgeschlagen: {e}", file=sys.stderr)
-            spectral = None
+            return None
 
-    # \u2500\u2500 Nur Spektral (--no-rating) ──────────────────────────────────────────────
+    # ── Nur Spektral (--no-rating) ────────────────────────────────────────
     if args.no_rating:
+        spectral = _run_spectral() if args.full_analysis else None
         if spectral is None:
             sys.exit(1)
         print_spectral_only(spectral, style=args.style, track_name=track_path.name)
         return
 
-    # \u2500\u2500 ML-Pipeline ─────────────────────────────────────────────────────────────
+    # ── ML-Pipeline ────────────────────────────────────────
     try:
         pipeline = AnalysisPipeline(
             model_path=model_path,
@@ -505,6 +504,14 @@ def main() -> None:
         include_audio_info=not args.no_audio_info,
         include_clap=args.include_clap,
     )
+
+    # ── Spektral-Analyse (Phase 1+2) ────────────────────────────────────────
+    # Nach der Pipeline, damit das bereits geschätzte AudioInfo-BPM
+    # wiederverwendet wird (Beat This! läuft pro Track genau einmal).
+    spectral: SpectralAnalysisResult | None = None
+    if args.full_analysis:
+        known_bpm = result.audio_info.bpm if result.audio_info else None
+        spectral = _run_spectral(known_bpm)
 
     print_result(result, style=args.style, spectral=spectral)
 

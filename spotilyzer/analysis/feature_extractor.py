@@ -167,12 +167,16 @@ class FeatureExtractor:
 
     TARGET_SR = 22050  # librosa-Standard, balanciert Qualität und Geschwindigkeit
 
-    def extract(self, audio_path: str | Path) -> SpectralAnalysisResult:
+    def extract(
+        self, audio_path: str | Path, known_bpm: float | None = None
+    ) -> SpectralAnalysisResult:
         """
         Extrahiert alle Phase-1-Features aus einer Audio-Datei.
 
         Args:
             audio_path: Pfad zur Audio-Datei (alle librosa-unterstützten Formate)
+            known_bpm:  Bereits geschätztes BPM (AudioInfo.bpm); vermeidet einen
+                        zweiten Beat-This!-Lauf für denselben Track.
 
         Returns:
             SpectralAnalysisResult
@@ -199,7 +203,7 @@ class FeatureExtractor:
         audio_mono = audio_stereo.mean(axis=0)
 
         spectral   = extract_spectral_features(audio_mono, self.TARGET_SR)
-        temporal   = extract_temporal_features(audio_mono, self.TARGET_SR)
+        temporal   = extract_temporal_features(audio_mono, self.TARGET_SR, known_bpm)
         production = extract_production_features(audio_stereo, self.TARGET_SR)
         diagnostic = extract_diagnostic_features(audio_mono, self.TARGET_SR)
         roles      = extract_role_features(audio_mono, self.TARGET_SR)

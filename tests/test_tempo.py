@@ -117,3 +117,19 @@ def test_estimate_tempo_uses_tracker(monkeypatch):
     assert r.beats_per_bar == 4.0
     assert r.agreement == "octave"
     assert r.bpm_alt == r.librosa_bpm
+
+
+# ── known_bpm: keine zweite Tempo-Schätzung in der Feature-Extraktion ───────
+
+def test_temporal_features_reuse_known_bpm(monkeypatch):
+    from spotilyzer.analysis import temporal_features
+
+    def _fail(*a, **k):
+        raise AssertionError("estimate_tempo darf mit known_bpm nicht laufen")
+
+    monkeypatch.setattr(temporal_features, "estimate_tempo", _fail)
+    feats = temporal_features.extract_temporal_features(
+        _click_track(120.0, seconds=12.0), tempo.TEMPO_SR, known_bpm=81.1
+    )
+    assert feats["bpm"].raw_value == 81.1
+    assert "tempo_stability" in feats

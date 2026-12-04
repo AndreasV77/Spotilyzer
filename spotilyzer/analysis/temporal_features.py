@@ -24,7 +24,7 @@ _HOP_LENGTH = _TEMPO_HOP  # muss zur Onset-Envelope in core.tempo passen
 
 
 def extract_temporal_features(
-    audio: np.ndarray, sr: int
+    audio: np.ndarray, sr: int, known_bpm: float | None = None
 ) -> dict[str, NormalizedFeature]:
     """
     Extrahiert zeitbasierte Features aus einem Mono-Audio-Array.
@@ -32,6 +32,8 @@ def extract_temporal_features(
     Args:
         audio: Mono float32 Array
         sr:    Sample-Rate in Hz
+        known_bpm: Bereits geschätztes BPM (z. B. AudioInfo.bpm). Wenn gesetzt,
+                   wird die Tempo-Schätzung (Beat This!) nicht erneut ausgeführt.
 
     Returns:
         Dict von Feature-Name → NormalizedFeature
@@ -42,7 +44,7 @@ def extract_temporal_features(
     onset_env = librosa.onset.onset_strength(y=audio, sr=sr, hop_length=_HOP_LENGTH)
 
     # ── BPM + Tempo-Stabilität ────────────────────────────────────────────────
-    bpm, tempo_stability = _estimate_bpm_and_stability(audio, onset_env, sr)
+    bpm, tempo_stability = _estimate_bpm_and_stability(audio, onset_env, sr, known_bpm)
     if bpm is not None:
         results["bpm"] = NormalizedFeature(
             name="bpm", raw_value=round(bpm, 1), unit="BPM",
@@ -94,7 +96,8 @@ def extract_temporal_features(
 
 
 def _estimate_bpm_and_stability(
-    audio: np.ndarray, onset_env: np.ndarray, sr: int
+    audio: np.ndarray, onset_env: np.ndarray, sr: int,
+    known_bpm: float | None = None,
 ) -> tuple[float | None, float]:
     """
     Schätzt globales BPM (via spotilyzer.core.tempo) und Tempo-Stabilität
@@ -109,7 +112,10 @@ def _estimate_bpm_and_stability(
         (bpm, stability)
     """
     # ── Globales Tempo (spotilyzer.core.tempo) ───────────────────────────────
-    bpm = estimate_tempo(audio, sr, onset_env=onset_env).bpm
+    if known_bpm is not None:
+        bpm = known_bpm
+    else:
+        bpm = estimate_tempo(audio, sr, onset_env=onset_env).bpm
 
     # ── Tempo-Stabilität ──────────────────────────────────────────────────────
     # 4-Sekunden-Fenster, 50% Überlappung
